@@ -12,6 +12,7 @@ from sklearn.preprocessing import OneHotEncoder
 from utilsforecast.losses import mae
 
 from mlforecast.auto import (
+    AutoLasso,
     AutoLightGBM,
     AutoMLForecast,
     AutoModel,
@@ -21,6 +22,7 @@ from mlforecast.auto import (
     ridge_space,
 )
 from mlforecast.lag_transforms import ExpandingMean
+from mlforecast.utils import generate_daily_series
 
 from .conftest import assert_raises_with_message
 
@@ -377,3 +379,20 @@ def test_automlforecast_refit_false_with_grouped_expanding_mean(
     )
 
     assert result is automl
+
+
+def test_models_are_tuned_independently():
+    series = generate_daily_series(5, min_length=80, max_length=80, seed=0)
+
+    def ridge_trial_params(models, study_kwargs=None):
+        auto = AutoMLForecast(models=models, freq="D", season_length=7)
+        auto.fit(series, n_windows=2, h=7, num_samples=3, study_kwargs=study_kwargs)
+        return [trial.params for trial in auto.results_["ridge"].trials]
+
+    study_kwargs = {}
+    alone = ridge_trial_params({"ridge": AutoRidge()})
+    with_lasso = ridge_trial_params(
+        {"lasso": AutoLasso(), "ridge": AutoRidge()}, study_kwargs
+    )
+    assert alone == with_lasso
+    assert study_kwargs == {}

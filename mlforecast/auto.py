@@ -521,9 +521,6 @@ class AutoMLForecast:
 
         if study_kwargs is None:
             study_kwargs = {}
-        if "sampler" not in study_kwargs:
-            # for reproducibility
-            study_kwargs["sampler"] = optuna.samplers.TPESampler(seed=0)
         if optimize_kwargs is None:
             optimize_kwargs = {}
         self.results_ = {}
@@ -573,7 +570,12 @@ class AutoMLForecast:
                 weight_col=weight_col,
                 cv_splits=cv_splits,
             )
-            study = optuna.create_study(direction="minimize", **study_kwargs)
+            # a fresh seeded sampler per model keeps each search independent
+            model_study_kwargs = {
+                "sampler": optuna.samplers.TPESampler(seed=0),
+                **study_kwargs,
+            }
+            study = optuna.create_study(direction="minimize", **model_study_kwargs)
             study.optimize(objective, n_trials=num_samples, **optimize_kwargs)
             self.results_[name] = study
             best_config = study.best_trial.user_attrs["config"]
